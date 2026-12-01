@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "20a61624-32e5-48d5-ac24-838d9a1f3d1b",
+  "id": "a66f9a8e-1c1f-4a8a-9e66-4f6655060466",
   "prevId": "73a0556f-ba65-4314-a2c2-945139129a4c",
   "tables": {
     "anchor_sessions": {
@@ -302,30 +302,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "invoice_counters": {
-      "name": "invoice_counters",
-      "columns": {
-        "seller_id": {
-          "name": "seller_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "last_number": {
-          "name": "last_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "kyc_consents": {
       "name": "kyc_consents",
       "columns": {
@@ -511,6 +487,27 @@
         "ledger": {
           "name": "ledger",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_asset_code": {
+          "name": "source_asset_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_asset_issuer": {
+          "name": "source_asset_issuer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_amount": {
+          "name": "source_amount",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

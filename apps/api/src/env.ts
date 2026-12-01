@@ -1,6 +1,7 @@
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseQuoteTtlMs, parseSourceAssets } from "./path-payments";
 
 // Minimal dependency-free .env loader. Walks up from this file and the cwd,
 // loading the first .env it finds without overwriting already-set vars.
@@ -368,6 +369,14 @@ export const env = {
   // routes/test-only.ts for exactly what the synthetic payment does and does
   // not verify.
   e2eTestMode: process.env.E2E_TEST_MODE === "1",
+  // Seller-signed refunds (issue 8.29). Off unless explicitly switched on:
+  // every refund is built and signed by the seller's own wallet, and a
+  // half-built refund button on a live dashboard is a real-money risk. "1" or
+  // "true" is on; anything else, including unset, is off. The gate to mount
+  // with this value is refundsGate in middleware/refunds-gate.ts (the preflight
+  // route in routes/links.ts still uses its own stand-in with the same rule).
+  // render.mainnet.yaml keeps it off until issue 5.46 passes on testnet.
+  refundsEnabled: process.env.REFUNDS_ENABLED === "1" || process.env.REFUNDS_ENABLED === "true",
   // Optional comma-separated list of previous 32-byte hex keys used for decrypting
   // older KYC records during key rotation.
   kycEncryptionKeyPrevious: process.env.KYC_ENCRYPTION_KEY_PREVIOUS || undefined,
@@ -382,6 +391,14 @@ export const env = {
   // Pay options whose full-amount price is more than this many basis points
   // worse than a 1% quote are hidden as too thin (issue #547). Default 300.
   pathPaymentsMaxPriceImpactBps: num("PATH_PAYMENTS_MAX_PRICE_IMPACT_BPS", 300),
+  // Which assets a buyer may pay a link with through a path payment (issue
+  // 4.64): a comma-separated allowlist such as "native,EURC:GDHU...". Unset
+  // means native (XLM) alone, so no asset is offered that nobody chose to
+  // allow. A malformed entry stops the boot.
+  pathPaymentsSourceAssets: parseSourceAssets(process.env.PATH_PAYMENTS_SOURCE_ASSETS),
+  // How long a pay-options quote stands, in milliseconds (issue 4.64).
+  // Default 30000; a whole number from 1000 to 300000.
+  pathQuoteTtlMs: parseQuoteTtlMs(process.env.PATH_QUOTE_TTL_MS),
 } as const;
 
 // A production process with the e2e backdoors mounted would accept
