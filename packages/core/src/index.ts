@@ -3,6 +3,7 @@ export * from "./domain/money";
 export * from "./domain/status";
 export * from "./domain/payment-link";
 export * from "./domain/refund";
+export * from "./domain/seller-record";
 export * from "./domain/invoice";
 
 // SEP-7
