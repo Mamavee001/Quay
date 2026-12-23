@@ -7,6 +7,8 @@ import {
 } from "../src/domain/protected-link-status";
 import { LINK_STATUSES } from "../src/domain/status";
 
+const WINDOWS = { acceptSecs: 3600, releaseSecs: 3600 };
+
 function order(
   state: ProtectedOrderStatusInput["state"],
   paidAt = 100,
@@ -17,19 +19,19 @@ function order(
 
 describe("protectedLinkView", () => {
   it("returns null for unprotected links", () => {
-    expect(protectedLinkView({ status: "active", protected: false }, [], "seller")).toBeNull();
+    expect(protectedLinkView({ status: "active", protection: null }, [], "seller")).toBeNull();
     expect(protectedLinkView({ status: "paid" }, [], "buyer")).toBeNull();
   });
 
   it("handles awaiting_payment when no orders exist", () => {
-    expect(protectedLinkView({ status: "active", protected: true }, [], "seller")?.protection).toBe(
+    expect(protectedLinkView({ status: "active", protection: WINDOWS }, [], "seller")?.protection).toBe(
       "awaiting_payment",
     );
   });
 
   it("renders expected states for seller and buyer audiences", () => {
     const heldSeller = protectedLinkView(
-      { status: "active", protected: true },
+      { status: "active", protection: WINDOWS },
       [order("held")],
       "seller",
     );
@@ -41,7 +43,7 @@ describe("protectedLinkView", () => {
     });
 
     const heldBuyer = protectedLinkView(
-      { status: "active", protected: true },
+      { status: "active", protection: WINDOWS },
       [order("held")],
       "buyer",
     );
@@ -53,14 +55,14 @@ describe("protectedLinkView", () => {
     });
 
     const acceptedBuyer = protectedLinkView(
-      { status: "active", protected: true },
+      { status: "active", protection: WINDOWS },
       [order("accepted")],
       "buyer",
     );
     expect(acceptedBuyer?.label).toBe("Seller accepted");
 
     const releasedSeller = protectedLinkView(
-      { status: "paid", protected: true },
+      { status: "paid", protection: WINDOWS },
       [order("released")],
       "seller",
     );
@@ -72,7 +74,7 @@ describe("protectedLinkView", () => {
     });
 
     const refundedSeller = protectedLinkView(
-      { status: "active", protected: true },
+      { status: "active", protection: WINDOWS },
       [order("refunded", 100, "50")],
       "seller",
     );
@@ -80,7 +82,7 @@ describe("protectedLinkView", () => {
     expect(refundedSeller?.tone).toBe("bad");
 
     const reclaimedBuyer = protectedLinkView(
-      { status: "active", protected: true },
+      { status: "active", protection: WINDOWS },
       [order("reclaimed")],
       "buyer",
     );
@@ -89,7 +91,7 @@ describe("protectedLinkView", () => {
 
   it("reports part_refunded while accepted and counts open duplicate orders", () => {
     const view = protectedLinkView(
-      { status: "active", protected: true },
+      { status: "active", protection: WINDOWS },
       [order("held", 100), order("accepted", 200, "5.00")],
       "seller",
     );
@@ -100,12 +102,12 @@ describe("protectedLinkView", () => {
 
   it("never labels held or accepted as settled or as a paid link state", () => {
     const heldBuyer = protectedLinkView(
-      { status: "active", protected: true },
+      { status: "active", protection: WINDOWS },
       [order("held")],
       "buyer",
     )!;
     const acceptedBuyer = protectedLinkView(
-      { status: "active", protected: true },
+      { status: "active", protection: WINDOWS },
       [order("accepted")],
       "buyer",
     )!;
@@ -138,9 +140,36 @@ describe("hasOpenProtectedOrder and canCashOut", () => {
   });
 
   it("allows cash-out for unprotected links and only paid protected links", () => {
-    expect(canCashOut({ status: "paid", protected: false })).toBe(true);
-    expect(canCashOut({ status: "active", protected: true }, [order("held")])).toBe(false);
-    expect(canCashOut({ status: "active", protected: true }, [order("accepted")])).toBe(false);
-    expect(canCashOut({ status: "paid", protected: true }, [order("released")])).toBe(true);
+    expect(canCashOut({ status: "paid", protection: null })).toBe(true);
+    expect(canCashOut({ status: "active", protection: WINDOWS })).toBe(false);
+    expect(canCashOut({ status: "active", protection: WINDOWS })).toBe(false);
+    expect(canCashOut({ status: "paid", protection: WINDOWS })).toBe(true);
+    expect(canCashOut({ status: "offramp_failed", protection: WINDOWS })).toBe(true);
+  });
+});
+
+describe("protectedLinkView labels", () => {
+  const link = { status: "active" as const, protection: WINDOWS };
+
+  it.each(["seller", "buyer"] as const)("has wording for every state seen by the %s", (audience) => {
+    const views = [
+      protectedLinkView(link, [], audience),
+      protectedLinkView(link, [order("held")], audience),
+      protectedLinkView(link, [order("accepted")], audience),
+      protectedLinkView(link, [order("accepted", 100, "1")], audience),
+      protectedLinkView(link, [order("released")], audience),
+      protectedLinkView(link, [order("refunded", 100, "10")], audience),
+      protectedLinkView(link, [order("reclaimed")], audience),
+    ];
+    expect(views.map((v) => v!.protection)).toEqual([
+      "awaiting_payment",
+      "held",
+      "accepted",
+      "part_refunded",
+      "released",
+      "refunded",
+      "reclaimed",
+    ]);
+    expect(views.every((v) => v!.label.length > 0)).toBe(true);
   });
 });

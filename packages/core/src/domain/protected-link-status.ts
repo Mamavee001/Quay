@@ -15,7 +15,7 @@
 //  - `LINK_STATUSES` and `TRANSITIONS` remain unchanged.
 
 import { isValidAmount, toStroops } from "./money";
-import type { LinkStatus } from "./status";
+import type { PaymentLink } from "./payment-link";
 
 export type ProtectedLinkProtectionState =
   | "awaiting_payment"
@@ -39,10 +39,7 @@ export interface ProtectedLinkView {
 /**
  * Minimal link fields read by `protectedLinkView` and `canCashOut`.
  */
-export interface ProtectedLinkInput {
-  status: LinkStatus;
-  protected?: boolean;
-}
+export type ProtectedLinkInput = Pick<PaymentLink, "status" | "protection">;
 
 /**
  * Minimal order fields read by `protectedLinkView`, `hasOpenProtectedOrder`,
@@ -63,15 +60,13 @@ function hasPartialRefund(order: ProtectedOrderStatusInput): boolean {
 }
 
 /**
- * Returns `true` for unprotected links. For protected links, returns `true`
- * only when the link status is `paid` (which happens only on release).
+ * Returns `true` for unprotected links. A protected link can cash out only once
+ * released, which is the only way it becomes `paid`; `offramp_failed` follows
+ * `paid`, so a failed cash-out can be retried.
  */
-export function canCashOut(
-  link: ProtectedLinkInput,
-  _orders: readonly ProtectedOrderStatusInput[] = [],
-): boolean {
-  if (!link.protected) return true;
-  return link.status === "paid";
+export function canCashOut(link: ProtectedLinkInput): boolean {
+  if (!link.protection) return true;
+  return link.status === "paid" || link.status === "offramp_failed";
 }
 
 function labelFor(
@@ -124,7 +119,7 @@ export function protectedLinkView(
   orders: readonly ProtectedOrderStatusInput[],
   audience: "seller" | "buyer",
 ): ProtectedLinkView | null {
-  if (!link.protected) return null;
+  if (!link.protection) return null;
 
   if (orders.length === 0) {
     const { label, tone } = labelFor("awaiting_payment", audience);
