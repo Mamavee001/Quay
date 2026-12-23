@@ -1,17 +1,12 @@
 //! Adversarial failure-path unit tests for `quay-protect` (issue 9.15 / #637).
 //!
-//! Drafted ahead of #625–#632 and #636 merging `contracts/quay-protect/`.
-//! Once the crate lands, wire `mod failure_paths;` into `src/test/mod.rs`,
-//! adjust helper imports if needed, run `cargo test` to generate and commit
-//! `test_snapshots/`, and run `cargo clippy --all-targets -- -D warnings`
-//! and `cargo fmt --check`.
 
 use soroban_sdk::testutils::{Address as _, Ledger as _};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::{Address, BytesN, Env};
 
 use crate::errors::Error;
-use crate::storage::{Order, OrderState};
+use crate::types::{Order, OrderState};
 use crate::{QuayProtect, QuayProtectClient};
 
 const CAP: i128 = 1_000_000_000; // 100 USDC (7 decimals)
@@ -57,11 +52,26 @@ fn setup<'a>() -> Harness<'a> {
 
     let contract = env.register(
         QuayProtect,
-        (&token_id, &CAP, &MIN_ACCEPT, &MAX_ACCEPT, &MIN_RELEASE, &MAX_RELEASE),
+        (
+            &token_id,
+            &CAP,
+            &MIN_ACCEPT,
+            &MAX_ACCEPT,
+            &MIN_RELEASE,
+            &MAX_RELEASE,
+        ),
     );
     let client = QuayProtectClient::new(&env, &contract);
 
-    Harness { env, client, token, contract, buyer, seller, third }
+    Harness {
+        env,
+        client,
+        token,
+        contract,
+        buyer,
+        seller,
+        third,
+    }
 }
 
 fn order_id(env: &Env, byte: u8) -> BytesN<32> {
@@ -79,18 +89,25 @@ fn snapshot(h: &Harness, id: &BytesN<32>) -> Snapshot {
 }
 
 fn assert_unchanged(before: &Snapshot, after: &Snapshot) {
-    assert_eq!(before, after, "failing call mutated balances or order state");
+    assert_eq!(
+        before, after,
+        "failing call mutated balances or order state"
+    );
 }
 
 #[test]
 fn double_refund_and_over_refund_fail_cleanly() {
     let h = setup();
     let id = order_id(&h.env, 1);
-    h.client.pay(&h.buyer, &h.seller, &id, &1_000, &3_600, &3_600);
+    h.client
+        .pay(&h.buyer, &h.seller, &id, &1_000, &3_600, &3_600);
 
     h.client.refund(&id, &600);
     let before = snapshot(&h, &id);
-    assert_eq!(h.client.try_refund(&id, &401), Err(Ok(Error::RefundExceedsRemaining)));
+    assert_eq!(
+        h.client.try_refund(&id, &401),
+        Err(Ok(Error::RefundExceedsRemaining))
+    );
     assert_unchanged(&before, &snapshot(&h, &id));
 
     h.client.refund(&id, &400);
@@ -119,7 +136,8 @@ fn refund_only_credits_paying_buyer() {
 fn reclaim_after_accept_and_accept_after_deadline() {
     let h = setup();
     let id1 = order_id(&h.env, 3);
-    h.client.pay(&h.buyer, &h.seller, &id1, &500, &3_600, &3_600);
+    h.client
+        .pay(&h.buyer, &h.seller, &id1, &500, &3_600, &3_600);
     h.client.accept(&id1);
 
     h.env.ledger().set_timestamp(1_700_000_000 + 86_400);
@@ -129,11 +147,15 @@ fn reclaim_after_accept_and_accept_after_deadline() {
 
     let id2 = order_id(&h.env, 4);
     let start = h.env.ledger().timestamp();
-    h.client.pay(&h.buyer, &h.seller, &id2, &500, &3_600, &3_600);
+    h.client
+        .pay(&h.buyer, &h.seller, &id2, &500, &3_600, &3_600);
     h.env.ledger().set_timestamp(start + 3_601);
 
     let before_accept = snapshot(&h, &id2);
-    assert_eq!(h.client.try_accept(&id2), Err(Ok(Error::AcceptDeadlinePassed)));
+    assert_eq!(
+        h.client.try_accept(&id2),
+        Err(Ok(Error::AcceptDeadlinePassed))
+    );
     assert_unchanged(&before_accept, &snapshot(&h, &id2));
 
     h.client.reclaim(&id2);
@@ -152,7 +174,10 @@ fn early_release_confirm_before_accept_and_reclaim_before_deadline() {
     assert_unchanged(&before_confirm, &snapshot(&h, &id));
 
     let before_reclaim = snapshot(&h, &id);
-    assert_eq!(h.client.try_reclaim(&id), Err(Ok(Error::AcceptDeadlineNotPassed)));
+    assert_eq!(
+        h.client.try_reclaim(&id),
+        Err(Ok(Error::AcceptDeadlineNotPassed))
+    );
     assert_unchanged(&before_reclaim, &snapshot(&h, &id));
 
     h.client.accept(&id);
@@ -169,11 +194,26 @@ fn unknown_order_id_returns_order_not_found() {
     let before = snapshot(&h, &missing);
 
     assert_eq!(h.client.try_accept(&missing), Err(Ok(Error::OrderNotFound)));
-    assert_eq!(h.client.try_refund(&missing, &1), Err(Ok(Error::OrderNotFound)));
-    assert_eq!(h.client.try_reclaim(&missing), Err(Ok(Error::OrderNotFound)));
-    assert_eq!(h.client.try_confirm(&missing), Err(Ok(Error::OrderNotFound)));
-    assert_eq!(h.client.try_release(&missing), Err(Ok(Error::OrderNotFound)));
-    assert_eq!(h.client.try_get_order(&missing), Err(Ok(Error::OrderNotFound)));
+    assert_eq!(
+        h.client.try_refund(&missing, &1),
+        Err(Ok(Error::OrderNotFound))
+    );
+    assert_eq!(
+        h.client.try_reclaim(&missing),
+        Err(Ok(Error::OrderNotFound))
+    );
+    assert_eq!(
+        h.client.try_confirm(&missing),
+        Err(Ok(Error::OrderNotFound))
+    );
+    assert_eq!(
+        h.client.try_release(&missing),
+        Err(Ok(Error::OrderNotFound))
+    );
+    assert_eq!(
+        h.client.try_get_order(&missing),
+        Err(Ok(Error::OrderNotFound))
+    );
     assert_unchanged(&before, &snapshot(&h, &missing));
 }
 
@@ -183,16 +223,19 @@ fn terminal_state_matrix_rejects_all_five_actions_and_pay_reuse() {
     let base = h.env.ledger().timestamp();
 
     let refunded = order_id(&h.env, 10);
-    h.client.pay(&h.buyer, &h.seller, &refunded, &500, &3_600, &3_600);
+    h.client
+        .pay(&h.buyer, &h.seller, &refunded, &500, &3_600, &3_600);
     h.client.refund(&refunded, &500);
 
     let reclaimed = order_id(&h.env, 11);
-    h.client.pay(&h.buyer, &h.seller, &reclaimed, &500, &3_600, &3_600);
+    h.client
+        .pay(&h.buyer, &h.seller, &reclaimed, &500, &3_600, &3_600);
     h.env.ledger().set_timestamp(base + 3_601);
     h.client.reclaim(&reclaimed);
 
     let released = order_id(&h.env, 12);
-    h.client.pay(&h.buyer, &h.seller, &released, &500, &3_600, &3_600);
+    h.client
+        .pay(&h.buyer, &h.seller, &released, &500, &3_600, &3_600);
     h.client.accept(&released);
     h.client.confirm(&released);
 
@@ -205,7 +248,8 @@ fn terminal_state_matrix_rejects_all_five_actions_and_pay_reuse() {
         assert_eq!(h.client.try_confirm(id), Err(Ok(Error::NotAccepted)));
         assert_eq!(h.client.try_release(id), Err(Ok(Error::NotAccepted)));
         assert_eq!(
-            h.client.try_pay(&h.buyer, &h.seller, id, &500, &3_600, &3_600),
+            h.client
+                .try_pay(&h.buyer, &h.seller, id, &500, &3_600, &3_600),
             Err(Ok(Error::OrderExists))
         );
         assert_unchanged(&before, &snapshot(&h, id));
