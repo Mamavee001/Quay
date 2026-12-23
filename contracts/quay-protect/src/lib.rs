@@ -71,3 +71,5 @@ impl QuayProtect {
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+extern crate std;

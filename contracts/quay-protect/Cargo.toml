@@ -12,4 +12,5 @@ doctest = false
 soroban-sdk = "30"
 
 [dev-dependencies]
+proptest = "1"
 soroban-sdk = { version = "30", features = ["testutils"] }

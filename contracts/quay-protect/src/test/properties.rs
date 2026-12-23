@@ -1,20 +1,15 @@
 //! Property-based tests for `quay-protect` (issue 9.16 / #638).
 //!
-//! Drafted ahead of #625–#632 merging `contracts/quay-protect/`.
-//! Once the crate lands:
-//!   1. Add `proptest = "1"` under `[dev-dependencies]` in `contracts/quay-protect/Cargo.toml`.
-//!   2. Wire `mod properties;` into `src/test/mod.rs`.
-//!   3. Run default quick check: `cd contracts && cargo test properties` (64 cases).
-//!   4. Run deeper local check: `PROPTEST_CASES=2000 cargo test properties`.
 
 use std::collections::BTreeMap;
+use std::vec::Vec;
 
 use proptest::prelude::*;
 use soroban_sdk::testutils::{Address as _, Ledger as _};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::{Address, BytesN, Env};
 
-use crate::storage::{Order, OrderState};
+use crate::types::{Order, OrderState};
 use crate::{QuayProtect, QuayProtectClient};
 
 const CAP: i128 = 1_000_000_000; // 100 USDC (7 decimals)
@@ -53,24 +48,18 @@ struct ModelOrder {
 }
 
 fn is_terminal(state: OrderState) -> bool {
-    matches!(state, OrderState::Refunded | OrderState::Reclaimed | OrderState::Released)
+    matches!(
+        state,
+        OrderState::Refunded | OrderState::Reclaimed | OrderState::Released
+    )
 }
 
 fn amount_strategy() -> impl Strategy<Value = i128> {
-    prop_oneof![
-        Just(1i128),
-        Just(CAP),
-        Just(CAP + 1),
-        1i128..=CAP,
-    ]
+    prop_oneof![Just(1i128), Just(CAP), Just(CAP + 1), 1i128..=CAP,]
 }
 
 fn accept_window_strategy() -> impl Strategy<Value = u64> {
-    prop_oneof![
-        Just(MIN_ACCEPT),
-        Just(MAX_ACCEPT),
-        MIN_ACCEPT..=MAX_ACCEPT,
-    ]
+    prop_oneof![Just(MIN_ACCEPT), Just(MAX_ACCEPT), MIN_ACCEPT..=MAX_ACCEPT,]
 }
 
 fn release_window_strategy() -> impl Strategy<Value = u64> {
@@ -81,17 +70,30 @@ fn release_window_strategy() -> impl Strategy<Value = u64> {
     ]
 }
 
-fn action_strategy(n_buyers: usize, n_sellers: usize, n_orders: u8) -> impl Strategy<Value = Action> {
+fn action_strategy(
+    n_buyers: usize,
+    n_sellers: usize,
+    n_orders: u8,
+) -> impl Strategy<Value = Action> {
     prop_oneof![
-        (0..n_buyers, 0..n_sellers, 0..n_orders, amount_strategy(), accept_window_strategy(), release_window_strategy())
-            .prop_map(|(buyer, seller, order, amount, accept_secs, release_secs)| Action::Pay {
-                buyer,
-                seller,
-                order,
-                amount,
-                accept_secs,
-                release_secs,
-            }),
+        (
+            0..n_buyers,
+            0..n_sellers,
+            0..n_orders,
+            amount_strategy(),
+            accept_window_strategy(),
+            release_window_strategy()
+        )
+            .prop_map(
+                |(buyer, seller, order, amount, accept_secs, release_secs)| Action::Pay {
+                    buyer,
+                    seller,
+                    order,
+                    amount,
+                    accept_secs,
+                    release_secs,
+                }
+            ),
         (0..n_orders).prop_map(Action::Accept),
         (0..n_orders, amount_strategy()).prop_map(|(o, a)| Action::Refund(o, a)),
         (0..n_orders).prop_map(Action::Reclaim),
@@ -228,15 +230,24 @@ proptest! {
                 cur_buyers.iter().sum::<i128>() + cur_sellers.iter().sum::<i128>() + token.balance(&contract);
             prop_assert_eq!(total_now, total_supply);
 
-            // Invariant 5: money only rises for buyers on refund/reclaim and sellers on confirm/release.
+            // Invariant 5: a balance only rises for the buyer or seller of the order acted on.
+            let acted = |o: u8| model.get(&(o % n_orders));
             for i in 0..n_buyers {
                 if cur_buyers[i] > prev_buyers[i] {
-                    prop_assert!(matches!(action, Action::Refund(_, _) | Action::Reclaim(_)));
+                    let owner = match *action {
+                        Action::Refund(o, _) | Action::Reclaim(o) => acted(o).map(|m| m.buyer),
+                        _ => None,
+                    };
+                    prop_assert_eq!(owner, Some(i));
                 }
             }
             for i in 0..n_sellers {
                 if cur_sellers[i] > prev_sellers[i] {
-                    prop_assert!(matches!(action, Action::Confirm(_) | Action::Release(_)));
+                    let owner = match *action {
+                        Action::Confirm(o) | Action::Release(o) => acted(o).map(|m| m.seller),
+                        _ => None,
+                    };
+                    prop_assert_eq!(owner, Some(i));
                 }
             }
 
