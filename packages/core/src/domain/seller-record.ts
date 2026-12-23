@@ -13,7 +13,7 @@ export interface SellerRecordSource {
   eventId: string;
   txHash: string;
   ledger: number;
-  /** Ledger close time in unix seconds. */
+  /** Ledger close time, epoch ms. */
   closedAt: number;
 }
 

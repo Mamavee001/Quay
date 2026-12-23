@@ -179,3 +179,29 @@ describe("buildSellerRecord", () => {
     );
   });
 });
+
+describe("buildSellerRecord filtering", () => {
+  it("ignores orders of another seller or contract, and endings the order did not reach", () => {
+    const orders: SellerRecordOrderInput[] = [
+      { orderId: "a", contractId: CONTRACT, linkId: "l", seller: OTHER_SELLER, state: "held" },
+      { orderId: "b", contractId: OTHER_CONTRACT, linkId: "l", seller: SELLER, state: "held" },
+      { orderId: "c", contractId: CONTRACT, linkId: "l", seller: SELLER, state: "held" },
+    ];
+    const events = [
+      ev("2", "c", "released", 20),
+      ev("1", "c", "paid", 30),
+      ev("3", "c", "reclaimed", 10),
+      ev("4", "c", "refunded", 40),
+      ev("1", "a", "paid", 1),
+    ];
+    const rec = buildSellerRecord(SELLER, orders, events, { contractIds: [CONTRACT] });
+    expect([rec.paid.count, rec.released.count, rec.reclaimed.count]).toEqual([1, 0, 0]);
+    expect([rec.refunded.count, rec.refundedInFull.count, rec.open]).toEqual([1, 0, 1]);
+    expect([rec.firstAt, rec.lastAt]).toEqual([10, 40]);
+  });
+
+  it("is empty with no history", () => {
+    const rec = buildSellerRecord(SELLER, [], [], { contractIds: [CONTRACT] });
+    expect([rec.firstAt, rec.lastAt, rec.complete]).toEqual([null, null, true]);
+  });
+});

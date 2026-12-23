@@ -17,8 +17,9 @@ import {
   protectedOrderSchema,
   sellerRecordSchema,
   type ProtectedOrderWire,
-  type SellerRecord,
+  type SellerRecordWire,
 } from "../src/schemas";
+import type { SellerRecord } from "../src/domain/seller-record";
 import type { ProtectedOrder } from "../src/domain/protected-order";
 
 // ── assetCodeSchema ──────────────────────────────────────────────────────────
@@ -427,4 +428,4 @@ describe("sellerRecordSchema", () => {
 // and not the other must fail typecheck.
 type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const _protectedOrderTypeCheck: Equals<ProtectedOrderWire, ProtectedOrder> = true;
-const _sellerRecordTypeCheck: Equals<SellerRecord, SellerRecord> = true;
+const _sellerRecordTypeCheck: Equals<SellerRecordWire, SellerRecord> = true;

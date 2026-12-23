@@ -169,8 +169,8 @@ export type ProtectedOrderWire = z.infer<typeof protectedOrderSchema>;
 const sellerRecordSourceSchema = z
   .object({
     orderId: orderIdSchema,
-    eventId: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
-    txHash: txHashSchema.nullable(),
+    eventId: z.string().min(1),
+    txHash: txHashSchema,
     ledger: ledgerTimestampSchema,
     closedAt: ledgerTimestampSchema,
   })
@@ -200,4 +200,4 @@ export const sellerRecordSchema = z
     gaps: z.array(z.object({ fromLedger: z.number().int().nonnegative(), toLedger: z.number().int().nonnegative() }).strict()),
   })
   .strict();
-export type SellerRecord = z.infer<typeof sellerRecordSchema>;
+export type SellerRecordWire = z.infer<typeof sellerRecordSchema>;
